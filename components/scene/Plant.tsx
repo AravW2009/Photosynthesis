@@ -1,0 +1,103 @@
+"use client";
+
+import { useRef } from "react";
+import { useFrame } from "@react-three/fiber";
+import { progressStore } from "@/lib/progressStore";
+import type { Group } from "three";
+import { PLANT_POSITION, PLANT_SCALE } from "@/lib/plantConfig";
+import Pot from "./plant/Pot";
+import StemCluster from "./plant/StemCluster";
+import InstancedLeaves from "./plant/InstancedLeaves";
+import PhotonImpactGlows from "./plant/PhotonImpactGlows";
+
+interface PlantProps {
+  opacity?: number;
+  interiorMode?: number;
+  photonGlow?: number;
+  onLeafClick?: () => void;
+  leafClickable?: boolean;
+}
+
+export default function Plant({
+  opacity = 1,
+  interiorMode = 0,
+  photonGlow = 1,
+  onLeafClick,
+  leafClickable = false,
+}: PlantProps) {
+  const group = useRef<Group>(null);
+  const opacityRef = useRef(opacity);
+  opacityRef.current =
+    Math.max(0, 1 - progressStore.zoom * 1.15) * (1 - interiorMode * 0.55);
+  const exteriorOpacity = opacityRef.current;
+  const glow = photonGlow * (1 - interiorMode * 0.6);
+
+  useFrame((state) => {
+    if (!group.current) return;
+    if (progressStore.zoom > 0.1) return;
+    const t = state.clock.elapsedTime;
+    group.current.rotation.y = Math.sin(t * 0.2) * 0.025;
+    group.current.rotation.z = Math.sin(t * 0.15) * 0.012;
+  });
+
+  return (
+    <group
+      ref={group}
+      position={PLANT_POSITION.toArray()}
+      scale={PLANT_SCALE}
+    >
+      <Pot />
+      <StemCluster />
+      <InstancedLeaves opacity={exteriorOpacity} />
+      <PhotonImpactGlows active={glow} />
+
+      {leafClickable && onLeafClick && progressStore.zoom < 0.22 && (
+        <mesh
+          position={[0, 2.75, 0.35]}
+          scale={[1.35, 1.1, 0.95]}
+          onClick={(e) => {
+            e.stopPropagation();
+            onLeafClick();
+          }}
+          onPointerOver={() => {
+            if (typeof document !== "undefined") {
+              document.body.style.cursor = "pointer";
+            }
+          }}
+          onPointerOut={() => {
+            if (typeof document !== "undefined") {
+              document.body.style.cursor = "";
+            }
+          }}
+        >
+          <sphereGeometry args={[1, 16, 16]} />
+          <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+        </mesh>
+      )}
+
+      {interiorMode > 0.25 && (
+        <group>
+          {Array.from({ length: 6 }).map((_, i) => (
+            <mesh
+              key={i}
+              position={[
+                Math.sin(i * 1.4) * 0.9,
+                1.2 + (i % 3) * 0.5,
+                Math.cos(i * 1.1) * 0.7,
+              ]}
+            >
+              <sphereGeometry args={[0.18 + (i % 2) * 0.06, 10, 10]} />
+              <meshStandardMaterial
+                color="#2d5a32"
+                transparent
+                opacity={0.2 * interiorMode * opacity}
+                emissive="#1a4d2e"
+                emissiveIntensity={0.2}
+              />
+            </mesh>
+          ))}
+        </group>
+      )}
+    </group>
+  );
+}
