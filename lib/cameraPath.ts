@@ -1,5 +1,8 @@
 import * as THREE from "three";
 import { getPlantCenterWorld } from "@/lib/plantConfig";
+import { PLANT_CELL_CAMERA } from "@/lib/plantCellModel";
+import { CHLOROPLAST_CAMERA } from "@/lib/chloroplastModel";
+import { smoothstep } from "@/lib/journeyProgress";
 import { SUN_POSITION } from "@/lib/scenePaths";
 
 export interface CameraKeyframe {
@@ -33,19 +36,19 @@ export const cameraKeyframes: CameraKeyframe[] = [
     fov: 44,
   },
   {
-    position: [0.14, 1.38, 7.2],
-    lookAt: [plant.x, plant.y + 0.68, plant.z + 0.26],
-    fov: 41,
+    position: [0.1, 1.22, 9.4],
+    lookAt: [plant.x, plant.y + 0.62, plant.z + 0.24],
+    fov: 44,
   },
   {
-    position: [0.12, 1.08, 4.6],
-    lookAt: [plant.x, plant.y + 0.82, plant.z + 0.34],
-    fov: 37,
+    position: [...PLANT_CELL_CAMERA.approach.position],
+    lookAt: [...PLANT_CELL_CAMERA.lookAt],
+    fov: PLANT_CELL_CAMERA.approach.fov,
   },
   {
-    position: [0.1, 0.92, 3.5],
-    lookAt: [plant.x, plant.y + 0.9, plant.z + 0.38],
-    fov: 34,
+    position: [...PLANT_CELL_CAMERA.position],
+    lookAt: [...PLANT_CELL_CAMERA.lookAt],
+    fov: PLANT_CELL_CAMERA.fov,
   },
 ];
 
@@ -87,4 +90,32 @@ export function getCameraAtProgress(
 export function getSectionProgress(sectionIndex: number): number {
   if (sectionIndex <= 0) return 0;
   return sectionIndex / (cameraKeyframes.length - 1);
+}
+
+const chloroPos = new THREE.Vector3();
+const chloroTarget = new THREE.Vector3();
+
+/** Camera path for stage 3 — zoom from plant cell into the chloroplast GLB. */
+export function getChloroplastCameraAtFocus(
+  focus: number,
+  mobile = false
+): { position: THREE.Vector3; target: THREE.Vector3; fov: number } {
+  const t = smoothstep(0.06, 0.92, focus);
+  const scale = mobile ? 1.05 : 1;
+  const from = CHLOROPLAST_CAMERA.approach;
+  const to = CHLOROPLAST_CAMERA;
+
+  chloroPos.set(
+    THREE.MathUtils.lerp(from.position[0], to.position[0], t) * scale,
+    THREE.MathUtils.lerp(from.position[1], to.position[1], t),
+    THREE.MathUtils.lerp(from.position[2], to.position[2], t) * scale
+  );
+  chloroTarget.set(
+    THREE.MathUtils.lerp(from.lookAt[0], to.lookAt[0], t),
+    THREE.MathUtils.lerp(from.lookAt[1], to.lookAt[1], t),
+    THREE.MathUtils.lerp(from.lookAt[2], to.lookAt[2], t)
+  );
+  const fov = THREE.MathUtils.lerp(from.fov, to.fov, t);
+
+  return { position: chloroPos, target: chloroTarget, fov };
 }

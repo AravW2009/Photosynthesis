@@ -10,17 +10,13 @@ import {
   OVERALL_EQUATION,
   PLANNED_STAGE_TOTAL,
 } from "@/data/photosynthesisSections";
-import {
-  JOURNEY_SCROLL_VH,
-  JOURNEY_STAGE_SCROLL,
-  layerOpacities,
-} from "@/lib/journeyProgress";
+import { JOURNEY_SCROLL_VH, layerOpacities } from "@/lib/journeyProgress";
 import { progressStore } from "@/lib/progressStore";
 import {
+  advanceJourneyZoom,
   enterChloroplastStage,
   enterThylakoidStage,
   goToPhotosynthesisStage,
-  scrollToJourneyProgress,
 } from "@/lib/journeyScroll";
 import { useJourneyProgress } from "@/lib/useJourneyProgress";
 import StageCardOverlay from "@/components/ui/StageCardOverlay";
@@ -29,6 +25,7 @@ import MobileProgress from "@/components/ui/MobileProgress";
 import FormulaPanel from "@/components/ui/FormulaPanel";
 import PhotonWaveRays from "@/components/ui/PhotonWaveRays";
 import PhotonInfoModal from "@/components/ui/PhotonInfoModal";
+import { canOpenPhotonModal } from "@/lib/photonInteraction";
 import MicroscopicLeafView from "@/components/ui/MicroscopicLeafView";
 import ChloroplastStructureView from "@/components/ui/ChloroplastStructureView";
 import ThylakoidLightReactionStage from "@/components/ui/ThylakoidLightReactionStage";
@@ -71,35 +68,36 @@ function StageCardsCrossfade({
   const { zoom, chloroplastFocus, thylakoidFocus, stage } = useJourneyProgress();
   const layers = layerOpacities(zoom, chloroplastFocus, thylakoidFocus);
 
+  const activeIndex =
+    stage >= 3 ? 3 : stage >= 2 ? 2 : stage >= 1 ? 1 : 0;
+
+  const opacity =
+    activeIndex === 0
+      ? layers.stage1Card
+      : activeIndex === 1
+        ? layers.stage2Card
+        : activeIndex === 2
+          ? layers.stage3Card
+          : layers.stage4Card;
+
+  if (!visible || opacity < 0.02) return null;
+
   return (
-    <>
-      <StageCardOverlay
-        activeIndex={0}
-        visible={visible && layers.stage1Card > 0.02}
-        opacity={layers.stage1Card}
-        onZoomIntoLeaf={onZoomIntoLeaf}
-        showZoomAction={zoom < 0.18}
-      />
-      <StageCardOverlay
-        activeIndex={1}
-        visible={visible && layers.stage2Card > 0.02}
-        opacity={layers.stage2Card}
-        onZoomIntoChloroplast={onZoomIntoChloroplast}
-        showChloroplastAction={stage === 1 && chloroplastFocus < 0.08}
-      />
-      <StageCardOverlay
-        activeIndex={2}
-        visible={visible && layers.stage3Card > 0.02}
-        opacity={layers.stage3Card}
-        onZoomIntoThylakoid={onZoomIntoThylakoid}
-        showThylakoidAction={stage === 2 && thylakoidFocus < 0.1}
-      />
-      <StageCardOverlay
-        activeIndex={3}
-        visible={visible && layers.stage4Card > 0.02}
-        opacity={layers.stage4Card}
-      />
-    </>
+    <StageCardOverlay
+      activeIndex={activeIndex}
+      visible
+      opacity={opacity}
+      onZoomIntoLeaf={onZoomIntoLeaf}
+      showZoomAction={activeIndex === 0 && zoom < 0.18}
+      onZoomIntoChloroplast={onZoomIntoChloroplast}
+      showChloroplastAction={
+        activeIndex === 1 && stage === 1 && chloroplastFocus < 0.08
+      }
+      onZoomIntoThylakoid={onZoomIntoThylakoid}
+      showThylakoidAction={
+        activeIndex === 2 && stage === 2 && thylakoidFocus < 0.1
+      }
+    />
   );
 }
 
@@ -150,15 +148,28 @@ export default function PhotosynthesisExperience() {
     () => true
   );
 
-  const photonInteractive = journeyEnabled && zoom < 0.24;
+  const photonInteractive = journeyEnabled && canOpenPhotonModal();
+  const plantCellSceneInteractive =
+    journeyEnabled && zoom >= 0.38 && chloroplastFocus < 0.08;
 
-  const openPhotonModal = useCallback(() => setPhotonModalOpen(true), []);
+  const openPhotonModal = useCallback(() => {
+    if (!canOpenPhotonModal()) return;
+    setPhotonModalOpen(true);
+  }, []);
   const closePhotonModal = useCallback(() => setPhotonModalOpen(false), []);
 
-  const runZoomToStage2 = useCallback(
-    () => scrollToJourneyProgress(JOURNEY_STAGE_SCROLL.stage2),
-    []
-  );
+  useEffect(() => {
+    if (!journeyEnabled) return;
+    const dismissIfNeeded = () => {
+      if (!canOpenPhotonModal()) {
+        setPhotonModalOpen(false);
+      }
+    };
+    dismissIfNeeded();
+    return progressStore.subscribe(dismissIfNeeded);
+  }, [journeyEnabled]);
+
+  const runZoomToStage2 = useCallback(() => advanceJourneyZoom(), []);
 
   const runZoomToStage3 = useCallback(() => {
     enterChloroplastStage(DEFAULT_CHLOROPLAST_TARGET);
@@ -202,13 +213,21 @@ export default function PhotosynthesisExperience() {
               ref={pinRef}
               className="journey-pin-viewport relative z-0 flex h-svh min-h-screen w-full flex-col overflow-hidden"
             >
-              <div className="journey-scene-layer absolute inset-0 z-0">
+              <div
+                className="journey-scene-layer absolute inset-0 z-0"
+                style={
+                  plantCellSceneInteractive
+                    ? { zIndex: 10 }
+                    : undefined
+                }
+              >
                 {webglSupported ? (
                   <PhotosynthesisScene
                     isMobile={isMobile}
                     photonInteractive={photonInteractive}
-                    onPhotonClick={openPhotonModal}
+                    onPhotonClick={photonInteractive ? openPhotonModal : undefined}
                     onLeafClick={runZoomToStage2}
+                    onChloroplastClick={runZoomToStage3}
                     leafClickable
                   />
                 ) : (
@@ -229,7 +248,9 @@ export default function PhotosynthesisExperience() {
                 aria-hidden
               />
 
-              <PhotonWaveRays onPhotonClick={openPhotonModal} />
+              {photonInteractive && (
+                <PhotonWaveRays onPhotonClick={openPhotonModal} />
+              )}
 
               <MicroscopicLeafView />
               <ChloroplastStructureView />
@@ -248,8 +269,10 @@ export default function PhotosynthesisExperience() {
                   <p className="mt-1 hidden text-[11px] text-emerald-200/55 sm:block">
                     {stage === 0 && zoom < 0.12
                       ? "Scroll to zoom into the leaf"
-                      : stage === 1
-                        ? "Click a chloroplast to explore inside"
+                      : stage === 1 && zoom >= 0.48
+                        ? "Click the plant cell or scroll to enter a chloroplast"
+                        : stage === 1
+                          ? "Zooming into a plant cell…"
                         : stage === 2
                         ? "Click a thylakoid disc — light-dependent reactions"
                         : stage === 3
@@ -309,7 +332,10 @@ export default function PhotosynthesisExperience() {
                   >
                     <div className="flex flex-col items-center gap-1 text-emerald-200/60">
                       <span className="text-[10px] font-medium uppercase tracking-[0.2em]">
-                        Click a thylakoid disc
+                        Drag to orbit the chloroplast
+                      </span>
+                      <span className="text-[9px] uppercase tracking-[0.16em] text-emerald-200/45">
+                        Click a thylakoid disc to continue
                       </span>
                     </div>
                   </motion.div>
@@ -317,7 +343,7 @@ export default function PhotosynthesisExperience() {
               </AnimatePresence>
 
               <AnimatePresence>
-                {stage === 1 && chloroplastFocus < 0.06 && zoom >= 0.55 && (
+                {stage === 1 && chloroplastFocus < 0.06 && zoom >= 0.48 && (
                   <motion.div
                     initial={{ opacity: 0, y: 8 }}
                     animate={{ opacity: 1, y: 0 }}
@@ -326,8 +352,13 @@ export default function PhotosynthesisExperience() {
                   >
                     <div className="flex flex-col items-center gap-1 text-emerald-200/60">
                       <span className="text-[10px] font-medium uppercase tracking-[0.2em]">
-                        Click the labelled chloroplast cluster
+                        Drag to rotate the plant cell
                       </span>
+                      {zoom >= 0.55 && (
+                        <span className="text-[9px] uppercase tracking-[0.16em] text-emerald-200/45">
+                          Click the cell to enter a chloroplast
+                        </span>
+                      )}
                     </div>
                   </motion.div>
                 )}

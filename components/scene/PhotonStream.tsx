@@ -3,21 +3,24 @@
 import { useMemo, useRef } from "react";
 import * as THREE from "three";
 import { useScrollState } from "@/lib/scrollContext";
+import { progressStore } from "@/lib/progressStore";
 import { buildPhotonRaySeeds } from "@/lib/scenePaths";
 import InteractivePhotonParticles from "./InteractivePhotonParticles";
 
 interface PhotonStreamProps {
   active?: number;
+  getActive?: () => number;
   interactive?: boolean;
   onPhotonClick?: () => void;
 }
 
 export default function PhotonStream({
   active = 1,
+  getActive,
   interactive = false,
   onPhotonClick,
 }: PhotonStreamProps) {
-  const { isMobile, progress } = useScrollState();
+  const { isMobile } = useScrollState();
   const rayCount = isMobile ? 4 : 5;
   const particlesPerRay = isMobile ? 3 : 4;
 
@@ -55,34 +58,39 @@ export default function PhotonStream({
         t: number,
         act: number
       ) => {
+        const zoom = progressStore.zoom;
         const boost =
-          progress < 0.55 ? 1 : Math.max(0.35, 1 - (progress - 0.55) * 2);
+          zoom < 0.55 ? 1 : Math.max(0.35, 1 - (zoom - 0.55) * 2);
         const p = metaRef.current[i];
         const ray = raysRef.current[p.rayIndex];
         const u = Math.min(0.99, (p.phase + t * p.speed) % 1);
+        const leafFade =
+          u > 0.84 ? Math.max(0, 1 - (u - 0.84) / 0.12) : 1;
         ray.curve.getPointAt(Math.max(0, u), temp);
         dummy.position.copy(temp);
         const atSun = u < 0.12;
         const pulse = 0.75 + Math.sin(t * 5 + i) * 0.1;
         dummy.scale.setScalar(
-          0.016 * act * boost * pulse * (atSun ? 1.2 : 1)
+          0.38 * act * boost * pulse * (atSun ? 1.15 : 1) * leafFade
         );
       },
-    [progress]
+    []
   );
 
-  if (active < 0.02) return null;
+  const initialActive = getActive?.() ?? active;
+  if (initialActive < 0.02) return null;
 
   return (
     <group>
       <InteractivePhotonParticles
         count={totalParticles}
         interactive={interactive}
-        active={active}
+        active={initialActive}
+        getActive={getActive}
         onPhotonClick={onPhotonClick}
         updateInstances={updateInstances}
         color="#fde047"
-        opacity={0.9}
+        opacity={0.92}
       />
     </group>
   );

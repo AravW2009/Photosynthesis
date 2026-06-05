@@ -3,12 +3,13 @@
 import { useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { progressStore } from "@/lib/progressStore";
+import { plantCellVisualState } from "@/lib/plantCellProgress";
+import { stage1TransitionVisuals } from "@/lib/stage1Transition";
 import type { Group } from "three";
 import { PLANT_POSITION, PLANT_SCALE } from "@/lib/plantConfig";
 import Pot from "./plant/Pot";
 import StemCluster from "./plant/StemCluster";
 import InstancedLeaves from "./plant/InstancedLeaves";
-import PhotonImpactGlows from "./plant/PhotonImpactGlows";
 
 interface PlantProps {
   opacity?: number;
@@ -21,23 +22,33 @@ interface PlantProps {
 export default function Plant({
   opacity = 1,
   interiorMode = 0,
-  photonGlow = 1,
   onLeafClick,
   leafClickable = false,
 }: PlantProps) {
   const group = useRef<Group>(null);
-  const opacityRef = useRef(opacity);
-  opacityRef.current =
-    Math.max(0, 1 - progressStore.zoom * 1.15) * (1 - interiorMode * 0.55);
-  const exteriorOpacity = opacityRef.current;
-  const glow = photonGlow * (1 - interiorMode * 0.6);
+  const exteriorOpacityRef = useRef(1);
 
   useFrame((state) => {
     if (!group.current) return;
-    if (progressStore.zoom > 0.1) return;
-    const t = state.clock.elapsedTime;
-    group.current.rotation.y = Math.sin(t * 0.2) * 0.025;
-    group.current.rotation.z = Math.sin(t * 0.15) * 0.012;
+    const zoom = progressStore.zoom;
+    const { reveal: plantCellReveal } = plantCellVisualState(
+      zoom,
+      progressStore.chloroplastFocus
+    );
+    const exterior =
+      stage1TransitionVisuals(zoom).plantExterior *
+      (1 - interiorMode * 0.55) *
+      Math.max(0, 1 - plantCellReveal * 1.15);
+    exteriorOpacityRef.current = exterior;
+
+    group.current.visible = exterior > 0.02;
+    if (!group.current.visible) return;
+
+    if (zoom <= 0.1) {
+      const t = state.clock.elapsedTime;
+      group.current.rotation.y = Math.sin(t * 0.2) * 0.025;
+      group.current.rotation.z = Math.sin(t * 0.15) * 0.012;
+    }
   });
 
   return (
@@ -48,8 +59,7 @@ export default function Plant({
     >
       <Pot />
       <StemCluster />
-      <InstancedLeaves opacity={exteriorOpacity} />
-      <PhotonImpactGlows active={glow} />
+      <InstancedLeaves getOpacity={() => exteriorOpacityRef.current} />
 
       {leafClickable && onLeafClick && progressStore.zoom < 0.22 && (
         <mesh

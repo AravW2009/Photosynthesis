@@ -50,14 +50,12 @@ export function createSunPhotonRay(
   const targetKey = PHOTON_RAY_TARGET_KEYS[targetIdx];
   const end = getPhotonTargetLocal(targetKey);
 
-  const toPlant = end.clone().normalize();
-  const start = toPlant.clone().multiplyScalar(-SUN_RADIUS * 0.96);
-  start.x += THREE.MathUtils.clamp(end.x * 0.12, -0.45, 0.45);
-  start.z += 0.06;
+  const toTarget = end.clone().normalize();
+  const start = toTarget.clone().multiplyScalar(SUN_RADIUS * 0.98);
 
-  const mid = start.clone().lerp(end, 0.5);
-  mid.x += end.x * 0.06;
-  mid.y -= 0.1;
+  const mid = start.clone().lerp(end, 0.52);
+  mid.x += end.x * 0.05;
+  mid.y -= 0.08;
 
   return new THREE.CatmullRomCurve3([start, mid, end]);
 }

@@ -57,15 +57,19 @@ export default function LightParticles({
         const strength = activeRef.current;
         const s = seedsRef.current[i];
         const u = Math.min(0.98, (s.phase + t * s.speed) % 1);
+        const leafFade =
+          u > 0.84 ? Math.max(0, 1 - (u - 0.84) / 0.12) : 1;
         s.curve.getPointAt(Math.max(0, u), temp);
         temp.add(SUN_POSITION);
         dummy.position.copy(temp);
-        dummy.scale.setScalar((0.012 + (i % 2) * 0.004) * strength);
+        dummy.scale.setScalar(
+          (0.012 + (i % 2) * 0.004) * strength * leafFade
+        );
       },
     []
   );
 
-  if (progressStore.zoom > 0.28) return null;
+  if (progressStore.zoom > 0.42) return null;
 
   return (
     <InteractivePhotonParticles

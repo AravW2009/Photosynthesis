@@ -18,7 +18,10 @@ export function applyJourneyLayerStyles(
   const overlayDim = Math.max(0, 1 - Math.max(photolysisFocus, psiFocus, calvinFocus) * 0.92);
   const photoDim = overlayDim;
   const inZoom =
-    zoom > 0.1 && zoom < 0.62 && chloroplastFocus < 0.08 && thylakoidFocus < 0.05;
+    zoom > 0.1 &&
+    zoom < 0.72 &&
+    chloroplastFocus < 0.08 &&
+    thylakoidFocus < 0.05;
 
   root.style.setProperty("--zoom", String(zoom));
   root.style.setProperty("--chloroplast-focus", String(focus));
@@ -27,6 +30,7 @@ export function applyJourneyLayerStyles(
   root.style.setProperty("--chloroplast-zoom", String(layers.chloroplastZoom));
   root.style.setProperty("--scene-opacity", String(layers.scene3d));
   root.style.setProperty("--photon-opacity", String(layers.photons));
+  root.style.setProperty("--plant-cell-opacity", String(layers.plantCell));
   root.style.setProperty("--micro-opacity", String(layers.micro));
   root.style.setProperty("--chloroplast-opacity", String(layers.chloroplast));
   root.style.setProperty(
@@ -59,9 +63,18 @@ export function applyJourneyLayerStyles(
   root.style.setProperty("--stage3-card-opacity", String(layers.stage3Card));
   root.style.setProperty("--stage4-card-opacity", String(layers.stage4Card));
   root.style.setProperty("--stage5-card-opacity", String(layers.stage5Card));
-  root.style.setProperty("--chloroplast-structure", String(layers.structureReveal));
-  root.style.setProperty("--chloroplast-light", String(layers.lightBeams));
-  root.style.setProperty("--chloroplast-labels", String(layers.labels));
+  root.style.setProperty(
+    "--chloroplast-structure",
+    String(layers.structureReveal * calvinDim)
+  );
+  root.style.setProperty(
+    "--chloroplast-light",
+    String(layers.lightBeams * calvinDim)
+  );
+  root.style.setProperty(
+    "--chloroplast-labels",
+    String(layers.labels * calvinDim)
+  );
 
   root.dataset.journeyPhase =
     photolysisFocus >= 0.1
@@ -82,13 +95,24 @@ export function applyJourneyLayerStyles(
                   ? "stage3"
                   : focus > 0.06
                     ? "zooming-chloroplast"
-                    : zoom < 0.12
-                      ? "stage1"
-                      : zoom < 0.58
-                        ? "zooming"
-                        : "stage2";
+                    : layers.plantCell > 0.55
+                      ? "stage2"
+                      : layers.plantCell > 0.06
+                        ? "zooming-plant-cell"
+                        : zoom < 0.12
+                          ? "stage1"
+                          : zoom < 0.58
+                            ? "zooming"
+                            : "stage2";
 
-  root.dataset.sceneActive = layers.scene3d > 0.06 ? "1" : "0";
+  root.dataset.sceneActive =
+    layers.scene3d > 0.06 ||
+    layers.plantCell > 0.04 ||
+    chloroplastFocus > 0.02 ||
+    thylakoidFocus > 0.02
+      ? "1"
+      : "0";
+  root.dataset.plantCellActive = layers.plantCell > 0.04 ? "1" : "0";
   root.dataset.photonActive = layers.photons > 0.04 ? "1" : "0";
   root.dataset.microActive = layers.micro > 0.04 ? "1" : "0";
   root.dataset.chloroplastActive = layers.chloroplast > 0.04 ? "1" : "0";

@@ -172,7 +172,7 @@ function InstancedPhotonDots({
       args={[undefined, undefined, count]}
       frustumCulled={false}
     >
-      <sphereGeometry args={[0.035, 6, 6]} />
+      <sphereGeometry args={[0.04, 8, 8]} />
       <meshBasicMaterial
         color={color}
         transparent

@@ -48,6 +48,22 @@ html.lenis body {
   pointer-events: none;
 }
 
+.journey-pin-viewport[data-plant-cell-active="1"] .journey-scene-layer {
+  z-index: 10;
+}
+
+/* Plant cell must sit above the SVG photon layer so clicks reach the 3D canvas */
+.journey-pin-viewport[data-plant-cell-active="1"] .journey-photon-layer {
+  z-index: 2;
+  pointer-events: none !important;
+}
+
+.journey-pin-viewport[data-journey-phase="zooming-plant-cell"] .journey-scene-layer,
+.journey-pin-viewport[data-journey-phase="stage2"] .journey-scene-layer {
+  z-index: 10;
+  will-change: opacity;
+}
+
 .journey-pin-viewport[data-scene-active="0"] .journey-scene-layer {
   visibility: hidden;
   opacity: 0;
@@ -66,11 +82,65 @@ html.lenis body {
   will-change: transform, opacity;
 }
 
+/* Stage 2 — 3D plant cell replaces the old 2D hex grid */
+.journey-pin-viewport[data-plant-cell-active="1"] .journey-micro-layer,
+.journey-pin-viewport[data-journey-phase="stage2"] .journey-micro-layer,
+.journey-pin-viewport[data-journey-phase="zooming-plant-cell"] .journey-micro-layer {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
+.journey-photon-layer {
+  opacity: var(--photon-opacity, 1);
+  transition: opacity 0.35s ease;
+}
+
+.photon-bundle-inner {
+  will-change: transform;
+}
+
+.photon-sun-disc {
+  filter: drop-shadow(0 0 4px rgba(251, 191, 36, 0.55));
+}
+
+.journey-pin-viewport[data-photon-active="0"] .journey-photon-layer {
+  pointer-events: none !important;
+}
+
+/* Stage 1 only — ray strokes are the click target for the photon modal */
+.journey-photon-layer[data-ray-clicks-enabled="1"] .photon-ray-hit {
+  pointer-events: stroke !important;
+  cursor: pointer;
+}
+
+/* Ray hit paths must never steal clicks while the plant cell is visible */
+.journey-photon-layer[data-ray-clicks-enabled="0"] .photon-ray-hit,
+.journey-pin-viewport[data-journey-phase="stage2"] .journey-photon-layer .photon-ray-hit,
+.journey-pin-viewport[data-journey-phase="zooming-plant-cell"] .journey-photon-layer .photon-ray-hit,
+.journey-pin-viewport[data-plant-cell-active="1"] .journey-photon-layer .photon-ray-hit {
+  pointer-events: none !important;
+  cursor: default;
+}
+
 /* Stage 2 — leaf cells only; never show chloroplast interior underneath */
 .journey-pin-viewport[data-journey-phase="stage2"] .journey-chloroplast-layer {
   visibility: hidden !important;
   opacity: 0 !important;
   pointer-events: none !important;
+}
+
+/* Stage 3 — 3D chloroplast GLB replaces the SVG diagram */
+.journey-chloroplast-layer {
+  display: none !important;
+}
+
+.journey-pin-viewport[data-journey-phase="zooming-chloroplast"] .journey-scene-layer,
+.journey-pin-viewport[data-journey-phase="stage3"] .journey-scene-layer,
+.journey-pin-viewport[data-chloroplast-active="1"] .journey-scene-layer {
+  opacity: 1 !important;
+  visibility: visible !important;
+  z-index: 10;
 }
 
 /* Hide leaf-cell grid as soon as chloroplast zoom begins */
@@ -320,6 +390,35 @@ html.lenis body {
   fill: rgba(253, 230, 138, 0.9);
 }
 
+.chloroplast-label-3d {
+  display: inline-block;
+  padding: 0.22rem 0.5rem;
+  color: rgba(220, 255, 200, 0.96);
+  font-size: 0.62rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  line-height: 1.15;
+  white-space: nowrap;
+  border-radius: 0.42rem;
+  border: 1px solid rgba(132, 204, 22, 0.5);
+  background: linear-gradient(
+    145deg,
+    rgba(14, 48, 28, 0.94) 0%,
+    rgba(8, 26, 16, 0.9) 100%
+  );
+  text-shadow: 0 0 10px rgba(34, 197, 94, 0.45);
+  box-shadow:
+    0 0 12px rgba(34, 197, 94, 0.2),
+    0 2px 8px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(8px);
+}
+
+.chloroplast-label-3d-sm {
+  font-size: 0.54rem;
+  font-weight: 500;
+  color: rgba(253, 230, 138, 0.94);
+}
+
 .chloroplast-label-line {
   stroke: rgba(190, 255, 140, 0.55);
   stroke-width: 0.18;
@@ -420,6 +519,79 @@ body {
   user-select: none;
 }
 
+.plant-cell-label {
+  display: inline-block;
+  padding: 0.2rem 0.52rem;
+  font-size: 0.56rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: none;
+  border-radius: 0.4rem;
+  white-space: nowrap;
+  pointer-events: none;
+  user-select: none;
+  color: #fef3c7;
+  background: linear-gradient(
+    145deg,
+    rgba(38, 28, 6, 0.94) 0%,
+    rgba(22, 16, 4, 0.9) 100%
+  );
+  border: 1px solid rgba(251, 191, 36, 0.5);
+  box-shadow:
+    0 0 14px rgba(251, 191, 36, 0.22),
+    0 2px 8px rgba(0, 0, 0, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  text-shadow: 0 0 10px rgba(253, 224, 71, 0.35);
+  backdrop-filter: blur(10px);
+  animation: plant-cell-label-glow 3.2s ease-in-out infinite;
+}
+
+.plant-cell-label--clickable {
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.plant-cell-label--clickable:hover {
+  border-color: rgba(253, 224, 71, 0.78);
+  color: #fffbeb;
+}
+
+.plant-cell-label--compact {
+  font-size: 0.5rem;
+  padding: 0.16rem 0.42rem;
+}
+
+/* Let 3D Html labels paint outside the canvas bounds during chloroplast stage */
+.journey-pin-viewport[data-journey-phase="stage3"],
+.journey-pin-viewport[data-journey-phase="zooming-chloroplast"],
+.journey-pin-viewport[data-chloroplast-active="1"] {
+  contain: layout style;
+}
+
+.journey-pin-viewport[data-journey-phase="stage3"] .journey-scene-layer,
+.journey-pin-viewport[data-journey-phase="zooming-chloroplast"] .journey-scene-layer,
+.journey-pin-viewport[data-chloroplast-active="1"] .journey-scene-layer {
+  overflow: visible;
+}
+
+@keyframes plant-cell-label-glow {
+  0%,
+  100% {
+    border-color: rgba(251, 191, 36, 0.42);
+    box-shadow:
+      0 0 12px rgba(251, 191, 36, 0.18),
+      0 2px 8px rgba(0, 0, 0, 0.45),
+      inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  }
+  50% {
+    border-color: rgba(253, 224, 71, 0.62);
+    box-shadow:
+      0 0 18px rgba(251, 191, 36, 0.32),
+      0 2px 8px rgba(0, 0, 0, 0.45),
+      inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  }
+}
+
 .zoom-scroll-track {
   pointer-events: none;
 }
@@ -445,23 +617,32 @@ body {
 }
 
 /* Stage 1 — SVG photon wave rays */
+.photon-ray-glow {
+  filter: drop-shadow(0 0 1.2px rgba(253, 224, 71, 0.65));
+}
+
+.photon-ray-core {
+  filter: drop-shadow(0 0 0.8px rgba(255, 251, 235, 0.9));
+}
+
 .photon-wave-stroke {
   stroke-dasharray: 100;
-  stroke-dashoffset: 100;
-  animation: photon-wave-flow 4s ease-in-out infinite;
+  stroke-dashoffset: 38;
+  opacity: 0.9;
+  animation: photon-wave-flow 3.8s ease-in-out infinite;
 }
 
 @keyframes photon-wave-flow {
   0% {
     stroke-dashoffset: 100;
-    opacity: 0.35;
+    opacity: 0.55;
   }
-  40% {
-    opacity: 0.8;
+  45% {
+    opacity: 1;
   }
   100% {
     stroke-dashoffset: 0;
-    opacity: 0.5;
+    opacity: 0.78;
   }
 }
 
@@ -514,13 +695,17 @@ body {
   }
 }
 
-.photon-hit-path:hover {
-  filter: drop-shadow(0 0 4px rgba(253, 224, 71, 0.6));
+.photon-rays-layer g:has(.photon-ray-hit:hover) .photon-wave-stroke,
+.photon-rays-layer g:has(.photon-ray-hit:hover) .photon-ray-core {
+  filter: drop-shadow(0 0 4px rgba(253, 224, 71, 0.65));
 }
 
-.photon-hit-path:focus-visible {
-  outline: none;
+.photon-rays-layer g:has(.photon-ray-hit:focus-visible) .photon-wave-stroke {
   filter: drop-shadow(0 0 6px rgba(253, 224, 71, 0.9));
+}
+
+.photon-ray-hit:focus-visible {
+  outline: none;
 }
 
 .photon-leaf-impact {

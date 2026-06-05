@@ -1,3 +1,5 @@
+import { stage1TransitionVisuals } from "@/lib/stage1Transition";
+
 /** Smooth step for layer crossfades */
 export function smoothstep(edge0: number, edge1: number, x: number): number {
   const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
@@ -80,18 +82,29 @@ export function layerOpacities(
   stromaFocus = 0
 ) {
   const focus = effectiveChloroplastFocus(zoom, chloroplastFocus);
-  const microHandoff = 1 - smoothstep(0, 0.12, focus);
   const stromaOut = smoothstep(0, 0.4, stromaFocus);
   const stromaHide = smoothstep(0, 0.28, stromaFocus);
   const thylaOut = smoothstep(0, 0.38, thylakoidFocus) * (1 - stromaOut);
   const thylaHide = smoothstep(0.42, 0.82, thylakoidFocus);
 
+  const stage1 = stage1TransitionVisuals(zoom);
+  const plantCellFadeIn = smoothstep(0.32, 0.5, zoom);
+  const plantCellChloroOut = 1 - smoothstep(0, 0.22, focus);
+  const plantCell =
+    plantCellFadeIn * plantCellChloroOut * (1 - stromaHide);
+
+  const sceneWide = Math.max(0, 1 - smoothstep(0.18, 0.48, zoom));
+  const chloroplast3d =
+    smoothstep(0.04, 0.38, focus) * (1 - thylaHide) * (1 - stromaHide);
+  const preChloroScene =
+    Math.max(sceneWide, plantCell) * (1 - smoothstep(0, 0.22, focus));
+
   return {
-    scene3d:
-      Math.max(0, 1 - smoothstep(0.18, 0.48, zoom)) * (1 - stromaHide),
-    photons:
-      Math.max(0, 1 - smoothstep(0.06, 0.26, zoom)) * (1 - stromaHide),
-    micro: smoothstep(0.36, 0.62, zoom) * microHandoff * (1 - stromaHide),
+    scene3d: Math.max(preChloroScene, chloroplast3d) * (1 - stromaHide),
+    photons: stage1.bundleOpacity * (1 - stromaHide),
+    plantCell,
+    /** Replaced by 3D plant-cell GLB for stage 2 */
+    micro: 0,
     chloroplast:
       smoothstep(0.12, 0.58, focus) * (1 - thylaHide) * (1 - stromaHide),
     chloroplastZoom:
@@ -103,9 +116,9 @@ export function layerOpacities(
     stromaReveal: smoothstep(0.28, 0.96, stromaFocus),
     stromaFullscreen: smoothstep(0.58, 0.98, stromaFocus),
     granaDim: stromaOut,
-    stage1Card: 1 - smoothstep(0.5, 0.72, zoom),
+    stage1Card: 1 - smoothstep(0.22, 0.42, zoom),
     stage2Card:
-      smoothstep(0.54, 0.78, zoom) * (1 - smoothstep(0, 0.38, focus)),
+      smoothstep(0.32, 0.52, zoom) * (1 - smoothstep(0, 0.38, focus)),
     stage3Card:
       smoothstep(0.35, 0.88, focus) *
       (1 - smoothstep(0, 0.28, thylakoidFocus)) *
@@ -122,14 +135,40 @@ export function layerOpacities(
 
 export const STAGE3_SCROLL_START = 0.46;
 export const STAGE4_SCROLL_START = 0.7;
+export const STAGE2_ZOOM_END = 0.94;
+/** Zoom level where the plant-cell view begins (internal stage 1). */
+export const STAGE2_ZOOM_ENTRY = 0.55;
 export const STAGE2_SCROLL_END = STAGE3_SCROLL_START - 0.04;
+
+function scrollProgressForZoom(zoom: number) {
+  return (zoom / STAGE2_ZOOM_END) * STAGE3_SCROLL_START;
+}
 
 export const JOURNEY_STAGE_SCROLL = {
   stage1: 0,
-  stage2: STAGE2_SCROLL_END,
-  stage3: STAGE4_SCROLL_START - 0.02,
-  stage4: 1,
+  /** First zoom into the leaf — plant cell begins to appear. */
+  stage2: scrollProgressForZoom(STAGE2_ZOOM_ENTRY),
+  /** Full plant-cell zoom before the chloroplast segment. */
+  stage2Full: STAGE2_SCROLL_END,
+  /** Chloroplast segment begins. */
+  stage3: STAGE3_SCROLL_START,
+  /** Deep chloroplast view (CTA target). */
+  stage3Full: STAGE4_SCROLL_START - 0.02,
+  /** Thylakoid segment begins. */
+  stage4: STAGE4_SCROLL_START,
+  /** Full thylakoid dive. */
+  stage4Full: 1,
 } as const;
+
+/** Snap points for scroll — one per built UI stage entry. */
+export const JOURNEY_SCROLL_SNAP_POINTS = [
+  JOURNEY_STAGE_SCROLL.stage1,
+  JOURNEY_STAGE_SCROLL.stage2,
+  JOURNEY_STAGE_SCROLL.stage2Full,
+  JOURNEY_STAGE_SCROLL.stage3,
+  JOURNEY_STAGE_SCROLL.stage3Full,
+  JOURNEY_STAGE_SCROLL.stage4,
+] as const;
 
 export const JOURNEY_SCROLL_VH = 460;
 

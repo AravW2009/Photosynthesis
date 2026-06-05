@@ -33,8 +33,8 @@ export const photosynthesisSections: PhotosynthesisSection[] = [
   {
     id: "leaf-cell",
     index: 1,
-    title: "Inside the Leaf Cell",
-    shortTitle: "Leaf cell",
+    title: "Inside the Plant Cell",
+    shortTitle: "Plant cell",
     description:
       "Zooming into the leaf reveals plant cells packed with chloroplasts. Chlorophyll inside the chloroplasts absorbs specific wavelengths of light, especially red and blue light.",
     formula: "Chlorophyll → red & blue light absorption",

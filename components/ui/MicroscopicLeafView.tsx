@@ -155,7 +155,12 @@ export default function MicroscopicLeafView() {
       const target =
         progressStore.chloroplastTarget ?? FOCAL_CHLOROPLAST_TARGET;
 
-      if (effFocus > 0.03 || layers.chloroplast > 0.08) {
+      if (
+        z >= 0.28 ||
+        effFocus > 0.03 ||
+        layers.chloroplast > 0.08 ||
+        layers.plantCell > 0.06
+      ) {
         root.style.opacity = "0";
         root.style.visibility = "hidden";
         root.style.pointerEvents = "none";

@@ -28,13 +28,13 @@ export const SUN_CLIP_RADIUS = 13.8;
 /** @deprecated Use SUN_CORE_SVG or SUN_CENTER */
 export const SUN_SVG = SUN_CORE_SVG;
 
-/** SVG viewBox targets aligned with plant canopy (0–100 space) */
+/** SVG viewBox targets — tight cluster on the plant canopy (not the frame edges) */
 export const PHOTON_SVG_TARGETS = {
-  upperLeftLeaf: { x: 36, y: 63 },
-  midLeftLeaf: { x: 41, y: 65 },
-  heroLeafTop: { x: 54, y: 61 },
-  midRightLeaf: { x: 59, y: 65 },
-  upperRightLeaf: { x: 64, y: 63 },
+  upperLeftLeaf: { x: 44.5, y: 64.2 },
+  midLeftLeaf: { x: 47.2, y: 65.8 },
+  heroLeafTop: { x: 50, y: 62.4 },
+  midRightLeaf: { x: 52.8, y: 65.8 },
+  upperRightLeaf: { x: 55.5, y: 64.2 },
 } as const;
 
 export type PhotonSvgTargetKey = keyof typeof PHOTON_SVG_TARGETS;
@@ -47,20 +47,21 @@ const RAY_ORDER: PhotonSvgTargetKey[] = [
   "upperRightLeaf",
 ];
 
+/** Radians from nadir on the sun disc — narrow fan so rays land on the canopy */
 const SUN_ANGLES: Record<PhotonSvgTargetKey, number> = {
-  upperLeftLeaf: -1.12,
-  midLeftLeaf: -0.58,
-  heroLeafTop: 0.38,
-  midRightLeaf: 0.58,
-  upperRightLeaf: 1.12,
+  upperLeftLeaf: -0.44,
+  midLeftLeaf: -0.22,
+  heroLeafTop: 0,
+  midRightLeaf: 0.22,
+  upperRightLeaf: 0.44,
 };
 
 function sunSurface(angle: number): { startX: number; startY: number } {
   const { cx, cy, r } = SUN_BEAM_SVG;
-  const rim = r * 0.98;
+  const rim = r * 0.99;
   return {
     startX: cx + Math.sin(angle) * rim,
-    startY: cy + Math.cos(angle) * rim * 0.38 + rim * 0.42,
+    startY: cy + Math.cos(angle) * rim * 0.52 + rim * 0.4,
   };
 }
 
@@ -70,10 +71,11 @@ function controlBetween(
   endX: number,
   endY: number
 ): { ctrlX: number; ctrlY: number } {
-  const midY = (startY + endY) * 0.5;
+  const dx = endX - startX;
+  const dy = endY - startY;
   return {
-    ctrlX: (startX + endX) * 0.5 + (endX - startX) * 0.08,
-    ctrlY: Math.max(startY + 3, midY - 0.8),
+    ctrlX: startX + dx * 0.4,
+    ctrlY: startY + dy * 0.44,
   };
 }
 
@@ -111,11 +113,11 @@ function buildWaveRay(
 }
 
 export const WAVE_RAYS: WaveRayConfig[] = [
-  buildWaveRay("upperLeftLeaf", 0.36, 2, 2.8),
-  buildWaveRay("midLeftLeaf", 0.38, 2, 2.6),
-  buildWaveRay("heroLeafTop", 0.36, 2, 2.5),
-  buildWaveRay("midRightLeaf", 0.38, 2, 2.6),
-  buildWaveRay("upperRightLeaf", 0.36, 2, 2.8),
+  buildWaveRay("upperLeftLeaf", 0.5, 2, 2.8),
+  buildWaveRay("midLeftLeaf", 0.54, 2, 2.6),
+  buildWaveRay("heroLeafTop", 0.52, 2, 2.5),
+  buildWaveRay("midRightLeaf", 0.54, 2, 2.6),
+  buildWaveRay("upperRightLeaf", 0.5, 2, 2.8),
 ];
 
 /** Impact markers for optional SVG glow */

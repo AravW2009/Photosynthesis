@@ -14,8 +14,15 @@ const _pos = new THREE.Vector3();
 const _scale = new THREE.Vector3();
 const _euler = new THREE.Euler();
 
-export default function InstancedLeaves({ opacity = 1 }: { opacity?: number }) {
+export default function InstancedLeaves({
+  opacity = 1,
+  getOpacity,
+}: {
+  opacity?: number;
+  getOpacity?: () => number;
+}) {
   const meshRef = useRef<THREE.InstancedMesh>(null);
+  const materialRef = useRef<THREE.MeshStandardMaterial>(null);
   const leaves = useMemo(() => LEAVES, []);
   const geometry = useMemo(() => getSharedLeafGeometry(), []);
 
@@ -39,6 +46,11 @@ export default function InstancedLeaves({ opacity = 1 }: { opacity?: number }) {
   useFrame((state) => {
     if (!meshRef.current) return;
     const z = progressStore.zoom;
+    const leafOpacity = getOpacity?.() ?? opacity;
+    if (materialRef.current) {
+      materialRef.current.opacity = leafOpacity;
+      materialRef.current.transparent = leafOpacity < 0.99;
+    }
     const t = state.clock.elapsedTime;
     const swayScale = z > 0.1 ? 0 : 1;
 
@@ -75,6 +87,7 @@ export default function InstancedLeaves({ opacity = 1 }: { opacity?: number }) {
       renderOrder={1}
     >
       <meshStandardMaterial
+        ref={materialRef}
         vertexColors
         roughness={0.34}
         metalness={0.04}

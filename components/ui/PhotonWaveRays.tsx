@@ -1,17 +1,19 @@
 "use client";
 
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   buildFanPath,
   PHOTON_IMPACT_SVG,
   SUN_BEAM_SVG,
   SUN_CENTER,
-  SUN_CORE_SVG,
   SUN_HALO_RADII,
   WAVE_RAYS,
   type WaveRayConfig,
 } from "@/lib/photonWavePaths";
+import { layerOpacities } from "@/lib/journeyProgress";
+import { canOpenPhotonModal } from "@/lib/photonInteraction";
 import { progressStore } from "@/lib/progressStore";
+import { stage1TransitionVisuals } from "@/lib/stage1Transition";
 
 interface PhotonWaveRaysProps {
   onPhotonClick?: () => void;
@@ -21,17 +23,20 @@ function WaveRay({
   config,
   path,
   showLabel,
+  clicksEnabled,
   onPhotonClick,
 }: {
   config: WaveRayConfig;
   path: string;
   showLabel: boolean;
+  clicksEnabled: boolean;
   onPhotonClick?: () => void;
 }) {
   const labelX = config.startX + (config.ctrlX - config.startX) * 0.35;
   const labelY = config.startY + (config.ctrlY - config.startY) * 0.35;
 
   const handleRayClick = (e: React.MouseEvent) => {
+    if (!canOpenPhotonModal()) return;
     e.stopPropagation();
     onPhotonClick?.();
   };
@@ -41,21 +46,11 @@ function WaveRay({
       <path
         d={path}
         fill="none"
-        stroke="transparent"
-        strokeWidth={3.2}
+        stroke="#fbbf24"
+        strokeWidth={config.strokeWidth * 2.4}
         strokeLinecap="round"
-        className="photon-hit-path cursor-pointer"
-        style={{ pointerEvents: "stroke" }}
-        onClick={handleRayClick}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            onPhotonClick?.();
-          }
-        }}
-        role="button"
-        tabIndex={0}
-        aria-label="Learn about photons and light waves"
+        opacity={0.22}
+        className="photon-ray-glow pointer-events-none"
       />
       <path
         d={path}
@@ -70,29 +65,33 @@ function WaveRay({
         d={path}
         fill="none"
         stroke="#fffbeb"
-        strokeWidth={config.strokeWidth * 0.35}
+        strokeWidth={config.strokeWidth * 0.38}
         strokeLinecap="round"
-        opacity={0.5}
-        className="pointer-events-none"
+        opacity={0.82}
+        className="photon-ray-core pointer-events-none"
       />
-      {Array.from({ length: config.particleCount }).map((_, pi) => (
-        <circle
-          key={pi}
-          r="0.85"
-          fill="#fde047"
-          className="pointer-events-none"
-        >
-          <animateMotion
-            dur={`${config.duration}s`}
-            repeatCount="indefinite"
-            path={path}
-            keyPoints="0;1"
-            keyTimes="0;1"
-            calcMode="linear"
-            begin={`${pi * (config.duration / config.particleCount)}s`}
-          />
-        </circle>
-      ))}
+      {clicksEnabled && (
+        <path
+          d={path}
+          fill="none"
+          stroke="transparent"
+          strokeWidth={5.5}
+          strokeLinecap="round"
+          className="photon-ray-hit photon-hit-path cursor-pointer"
+          style={{ pointerEvents: "stroke" }}
+          onClick={handleRayClick}
+          onKeyDown={(e) => {
+            if (!canOpenPhotonModal()) return;
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              onPhotonClick?.();
+            }
+          }}
+          role="button"
+          tabIndex={0}
+          aria-label="Learn about photons and light waves"
+        />
+      )}
       {showLabel && (
         <text
           x={labelX}
@@ -108,97 +107,140 @@ function WaveRay({
   );
 }
 
+function SunStack() {
+  return (
+    <g className="photon-sun-stack pointer-events-none" aria-hidden>
+      {SUN_HALO_RADII.map((radius, index) => (
+        <circle
+          key={radius}
+          cx={SUN_CENTER.cx}
+          cy={SUN_CENTER.cy}
+          r={radius}
+          fill="none"
+          stroke="rgba(253, 224, 71, 0.28)"
+          strokeWidth={0.35}
+          className="photon-sun-halo photon-sun-pulse"
+          style={{ animationDelay: `${index * 0.45}s` }}
+        />
+      ))}
+      <circle
+        cx={SUN_BEAM_SVG.cx}
+        cy={SUN_BEAM_SVG.cy}
+        r={SUN_BEAM_SVG.r}
+        fill="url(#photon-sun-beam-gradient)"
+        className="photon-sun-disc photon-sun-pulse"
+      />
+    </g>
+  );
+}
+
 export default function PhotonWaveRays({ onPhotonClick }: PhotonWaveRaysProps) {
   const rootRef = useRef<HTMLDivElement>(null);
+  const bundleRef = useRef<HTMLDivElement>(null);
+  const [clicksEnabled, setClicksEnabled] = useState(false);
   const paths = useMemo(() => WAVE_RAYS.map((ray) => buildFanPath(ray)), []);
 
   useEffect(() => {
     const root = rootRef.current;
-    if (!root) return;
+    const bundle = bundleRef.current;
+    if (!root || !bundle) return;
     const sync = () => {
-      const z = progressStore.zoom;
-      const opacity = Math.max(0, 1 - (z - 0.04) / 0.22);
+      const zoom = progressStore.zoom;
+      const layers = layerOpacities(
+        zoom,
+        progressStore.chloroplastFocus,
+        progressStore.thylakoidFocus,
+        progressStore.stromaFocus
+      );
+      const stage1 = stage1TransitionVisuals(zoom);
+      const opacity = layers.photons;
       root.style.opacity = String(opacity);
       root.style.visibility = opacity > 0.03 ? "visible" : "hidden";
-      root.style.pointerEvents = opacity > 0.08 ? "none" : "none";
+
+      bundle.style.transform = `translateY(${stage1.bundleTranslateY}%) scale(${stage1.bundleScale})`;
+      bundle.style.transformOrigin = `${SUN_CENTER.cx}% ${SUN_CENTER.cy}%`;
+
+      const enabled = canOpenPhotonModal();
+      root.dataset.rayClicksEnabled = enabled ? "1" : "0";
+      setClicksEnabled(enabled);
     };
     sync();
     return progressStore.subscribe(sync);
   }, []);
 
-  const handleSunClick = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    onPhotonClick?.();
-  };
-
   return (
     <div
       ref={rootRef}
-      className="journey-photon-layer pointer-events-none fixed inset-0 z-[12] opacity-0"
+      className="journey-photon-layer pointer-events-none absolute inset-0 z-[12]"
+      data-ray-clicks-enabled="0"
       aria-hidden
     >
-      <svg
-        viewBox="0 0 100 100"
-        preserveAspectRatio="xMidYMid meet"
-        className="h-full w-full [&_.photon-hit-path]:pointer-events-auto"
-      >
-        <defs>
-          <linearGradient id="photon-ray-gradient" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#fde047" stopOpacity="0.55" />
-            <stop offset="100%" stopColor="#fbbf24" stopOpacity="0.25" />
-          </linearGradient>
-        </defs>
-
-        <g
-          className="sun-glow-stack pointer-events-none"
-          transform={`translate(${SUN_CENTER.cx} ${SUN_CENTER.cy})`}
+      <div ref={bundleRef} className="photon-bundle-inner absolute inset-0">
+        <svg
+          viewBox="0 0 100 100"
+          preserveAspectRatio="xMidYMid meet"
+          className="h-full w-full"
         >
-          {[...SUN_HALO_RADII].reverse().map((radius, i) => (
-            <circle
-              key={`halo-${radius}`}
-              cx={0}
-              cy={0}
-              r={radius}
-              fill="rgba(251, 191, 36, 0.12)"
-              opacity={0.28 + i * 0.1}
-            />
+          <defs>
+            <radialGradient id="photon-sun-beam-gradient" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stopColor="#fef9c3" stopOpacity="1" />
+              <stop offset="35%" stopColor="#fde047" stopOpacity="0.95" />
+              <stop offset="72%" stopColor="#fbbf24" stopOpacity="0.7" />
+              <stop offset="100%" stopColor="#f59e0b" stopOpacity="0" />
+            </radialGradient>
+            <linearGradient id="photon-ray-gradient" x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stopColor="#fef08a" stopOpacity="0.95" />
+              <stop offset="45%" stopColor="#fde047" stopOpacity="0.82" />
+              <stop offset="100%" stopColor="#fbbf24" stopOpacity="0.55" />
+            </linearGradient>
+            <filter id="photon-ray-illuminate" x="-30%" y="-30%" width="160%" height="160%">
+              <feGaussianBlur stdDeviation="0.45" result="blur" />
+              <feMerge>
+                <feMergeNode in="blur" />
+                <feMergeNode in="SourceGraphic" />
+              </feMerge>
+            </filter>
+          </defs>
+
+          <SunStack />
+
+          <g className="photon-rays-layer" filter="url(#photon-ray-illuminate)">
+            {WAVE_RAYS.map((ray, i) => (
+              <WaveRay
+                key={ray.id}
+                config={ray}
+                path={paths[i]}
+                showLabel={ray.id === "ray-heroLeafTop"}
+                clicksEnabled={clicksEnabled}
+                onPhotonClick={onPhotonClick}
+              />
+            ))}
+          </g>
+
+          {PHOTON_IMPACT_SVG.map((impact) => (
+            <g key={impact.key} className="pointer-events-none">
+              <circle
+                cx={impact.x}
+                cy={impact.y}
+                r="2.8"
+                fill="rgba(253, 224, 71, 0.18)"
+                className="photon-leaf-impact"
+              />
+              <circle
+                cx={impact.x}
+                cy={impact.y}
+                r="1.1"
+                fill="rgba(254, 240, 138, 0.72)"
+                className="photon-leaf-impact"
+              />
+            </g>
           ))}
-          <circle cx={0} cy={0} r={SUN_BEAM_SVG.r} fill="rgba(253, 224, 71, 0.55)" />
-          <circle cx={0} cy={0} r={SUN_CORE_SVG.r} fill="#fde047" />
-        </g>
+        </svg>
 
-        <g className="photon-rays-layer">
-          {WAVE_RAYS.map((ray, i) => (
-            <WaveRay
-              key={ray.id}
-              config={ray}
-              path={paths[i]}
-              showLabel={ray.id === "ray-heroLeafTop"}
-              onPhotonClick={onPhotonClick}
-            />
-          ))}
-        </g>
-
-        {PHOTON_IMPACT_SVG.map((impact) => (
-          <circle
-            key={impact.key}
-            cx={impact.x}
-            cy={impact.y}
-            r="2.2"
-            fill="transparent"
-            className="photon-hit-path cursor-pointer"
-            style={{ pointerEvents: "all" }}
-            onClick={handleSunClick}
-            role="button"
-            tabIndex={0}
-            aria-label="Learn about light absorption at leaves"
-          />
-        ))}
-      </svg>
-
-      <p className="photon-caption pointer-events-none absolute left-1/2 top-[34%] w-[min(90vw,16rem)] -translate-x-1/2 text-center">
-        Light energy travels as photons.
-      </p>
+        <p className="photon-caption pointer-events-none absolute left-1/2 top-[34%] w-[min(90vw,16rem)] -translate-x-1/2 text-center">
+          Light energy travels as photons.
+        </p>
+      </div>
     </div>
   );
 }

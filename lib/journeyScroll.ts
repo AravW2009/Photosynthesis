@@ -1,10 +1,10 @@
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
+import { applyJourneyScrollProgress } from "@/lib/applyJourneyScrollProgress";
 import { getLenis } from "@/lib/smoothScrollController";
-import {
-  JOURNEY_STAGE_SCROLL,
-  STAGE3_SCROLL_START,
-} from "@/lib/journeyProgress";
+import { JOURNEY_STAGE_SCROLL, STAGE2_ZOOM_END } from "@/lib/journeyProgress";
+import { plantCellOrbitStore } from "@/lib/plantCellOrbit";
+import { getJourneyScroller } from "@/lib/journeyScroller";
 import { progressStore, type ChloroplastTarget } from "@/lib/progressStore";
 import {
   DEFAULT_CHLOROPLAST_TARGET,
@@ -15,25 +15,96 @@ import { CHLOROPLAST_THYLAKOID_TARGET } from "@/lib/thylakoidMembraneData";
 let stromaTransitionTween: gsap.core.Timeline | null = null;
 let thylakoidTransitionTween: gsap.core.Timeline | null = null;
 
+/** Stop GSAP stage dives so scroll-driven progress stays authoritative. */
+export function cancelJourneyScrollAnimations() {
+  stromaTransitionTween?.kill();
+  thylakoidTransitionTween?.kill();
+  stromaTransitionTween = null;
+  thylakoidTransitionTween = null;
+}
+
+/** While a thylakoid dive tween runs, scroll must not overwrite focus. */
+export function isThylakoidFocusDrivenByScroll(): boolean {
+  return thylakoidTransitionTween === null;
+}
+
+function syncJourneyTimelineProgress(clamped: number) {
+  const st = ScrollTrigger.getById("journey-zoom");
+  const tl = st?.animation as gsap.core.Timeline | undefined;
+  if (tl) {
+    tl.progress(clamped);
+  }
+  applyJourneyScrollProgress(clamped);
+}
+
 export function journeyProgressForStage(index: number): number {
   if (index <= 0) return JOURNEY_STAGE_SCROLL.stage1;
-  if (index === 1) return JOURNEY_STAGE_SCROLL.stage2;
-  if (index === 2) return JOURNEY_STAGE_SCROLL.stage3;
+  if (index === 1) return JOURNEY_STAGE_SCROLL.stage2Full;
+  if (index === 2) return JOURNEY_STAGE_SCROLL.stage3Full;
   return JOURNEY_STAGE_SCROLL.stage4;
 }
 
-export function scrollToJourneyProgress(target: number) {
+/** Advance zoom by one UI stage based on the current journey position. */
+export function advanceJourneyZoom() {
+  const stage = progressStore.stage;
+  if (stage <= 0) {
+    scrollToJourneyProgress(JOURNEY_STAGE_SCROLL.stage2);
+    return;
+  }
+  if (stage === 1) {
+    scrollToJourneyProgress(JOURNEY_STAGE_SCROLL.stage3);
+    return;
+  }
+  if (stage === 2) {
+    scrollToJourneyProgress(JOURNEY_STAGE_SCROLL.stage3Full);
+    return;
+  }
+  if (stage === 3) {
+    enterThylakoidStage();
+  }
+}
+
+export function scrollToJourneyProgress(
+  target: number,
+  options?: { duration?: number; immediate?: boolean }
+) {
   const clamped = Math.max(0, Math.min(1, target));
   const st = ScrollTrigger.getById("journey-zoom");
   if (!st) return;
 
+  cancelJourneyScrollAnimations();
+
   const y = st.start + (st.end - st.start) * clamped;
+  const immediate = options?.immediate ?? false;
+  const duration = immediate ? 0 : (options?.duration ?? 0.9);
   const lenis = getLenis();
+  const scroller = getJourneyScroller();
+
+  const finish = () => {
+    ScrollTrigger.update();
+    if (immediate) {
+      syncJourneyTimelineProgress(clamped);
+    }
+  };
+
   if (lenis) {
-    lenis.scrollTo(y, { duration: 0.9 });
-  } else {
-    window.scrollTo({ top: y, behavior: "smooth" });
+    lenis.scrollTo(y, {
+      immediate,
+      duration: immediate ? undefined : duration,
+      onComplete: finish,
+    });
+    if (immediate) finish();
+    return;
   }
+
+  if (scroller) {
+    scroller.scrollTo({ top: y, behavior: immediate ? "auto" : "smooth" });
+    if (immediate) finish();
+    return;
+  }
+
+  window.scrollTo({ top: y, behavior: immediate ? "auto" : "smooth" });
+  if (immediate) finish();
 }
 
 export function goToPhotosynthesisStage(index: number) {
@@ -45,7 +116,7 @@ export function goToPhotosynthesisStage(index: number) {
     progressStore.setPsiFocus(0);
     progressStore.setCalvinFocus(0);
     progressStore.setPhotolysisFocus(0);
-    scrollToJourneyProgress(JOURNEY_STAGE_SCROLL.stage4);
+    scrollToJourneyProgress(JOURNEY_STAGE_SCROLL.stage4Full);
     return;
   }
   progressStore.setPhotolysisFocus(0);
@@ -57,18 +128,19 @@ export function goToPhotosynthesisStage(index: number) {
     progressStore.setChloroplastFocus(1);
     progressStore.setThylakoidFocus(0);
     progressStore.setStromaFocus(1);
-    scrollToJourneyProgress(JOURNEY_STAGE_SCROLL.stage4);
+    scrollToJourneyProgress(JOURNEY_STAGE_SCROLL.stage4Full);
     return;
   }
   if (index >= 3) {
-    progressStore.setChloroplastTarget(DEFAULT_CHLOROPLAST_TARGET);
+    progressStore.setChloroplastTarget(CHLOROPLAST_THYLAKOID_TARGET);
     progressStore.setChloroplastFocus(1);
-    progressStore.setThylakoidFocus(1);
+    progressStore.setThylakoidFocus(0);
     scrollToJourneyProgress(JOURNEY_STAGE_SCROLL.stage4);
     return;
   }
   if (index === 2) {
     progressStore.setChloroplastTarget(DEFAULT_CHLOROPLAST_TARGET);
+    progressStore.setChloroplastFocus(0);
     progressStore.setThylakoidFocus(0);
     scrollToJourneyProgress(JOURNEY_STAGE_SCROLL.stage3);
     return;
@@ -77,7 +149,7 @@ export function goToPhotosynthesisStage(index: number) {
     progressStore.setChloroplastTarget(null);
     progressStore.setChloroplastFocus(0);
     progressStore.setThylakoidFocus(0);
-    scrollToJourneyProgress(JOURNEY_STAGE_SCROLL.stage2);
+    scrollToJourneyProgress(JOURNEY_STAGE_SCROLL.stage2Full);
     return;
   }
   progressStore.setChloroplastTarget(null);
@@ -89,21 +161,15 @@ export function goToPhotosynthesisStage(index: number) {
 export function enterChloroplastStage(
   target: ChloroplastTarget = DEFAULT_CHLOROPLAST_TARGET
 ) {
-  stromaTransitionTween?.kill();
-  thylakoidTransitionTween?.kill();
+  cancelJourneyScrollAnimations();
+  plantCellOrbitStore.setUserOrbiting(false, { blockClicks: false });
+  plantCellOrbitStore.setChloroplastPress(false);
   progressStore.setStromaFocus(0);
-  progressStore.setChloroplastTarget(target);
   progressStore.setThylakoidFocus(0);
+  progressStore.setChloroplastTarget(target);
+  progressStore.setZoom(STAGE2_ZOOM_END);
   progressStore.setChloroplastFocus(1);
-  if (progressStore.zoom < 0.52) {
-    scrollToJourneyProgress(STAGE3_SCROLL_START);
-    window.setTimeout(
-      () => scrollToJourneyProgress(JOURNEY_STAGE_SCROLL.stage3),
-      900
-    );
-    return;
-  }
-  scrollToJourneyProgress(JOURNEY_STAGE_SCROLL.stage3);
+  scrollToJourneyProgress(JOURNEY_STAGE_SCROLL.stage3Full, { immediate: true });
 }
 
 /** Open Stage 5 photolysis 3D view after PSII excitation. */
@@ -158,15 +224,14 @@ export function goToNextFromPhotolysis() {
 }
 
 export function enterThylakoidStage() {
-  stromaTransitionTween?.kill();
-  thylakoidTransitionTween?.kill();
+  cancelJourneyScrollAnimations();
   progressStore.setStromaFocus(0);
   progressStore.setChloroplastTarget(CHLOROPLAST_THYLAKOID_TARGET);
   progressStore.setChloroplastFocus(1);
-
-  const proxy = { thyla: progressStore.thylakoidFocus };
+  progressStore.setThylakoidFocus(0);
 
   const runThylakoidDive = () => {
+    const proxy = { thyla: progressStore.thylakoidFocus };
     thylakoidTransitionTween = gsap
       .timeline({
         onComplete: () => {
@@ -184,21 +249,21 @@ export function enterThylakoidStage() {
   };
 
   if (progressStore.chloroplastFocus < 0.85) {
-    scrollToJourneyProgress(JOURNEY_STAGE_SCROLL.stage3);
+    scrollToJourneyProgress(JOURNEY_STAGE_SCROLL.stage3Full, { duration: 0.85 });
     window.setTimeout(() => {
-      scrollToJourneyProgress(JOURNEY_STAGE_SCROLL.stage4);
-      runThylakoidDive();
-    }, 800);
+      scrollToJourneyProgress(JOURNEY_STAGE_SCROLL.stage4, { duration: 0.9 });
+      window.setTimeout(runThylakoidDive, 350);
+    }, 900);
     return;
   }
 
   if (progressStore.thylakoidFocus < 0.92) {
-    runThylakoidDive();
+    scrollToJourneyProgress(JOURNEY_STAGE_SCROLL.stage4, { duration: 0.75 });
+    window.setTimeout(runThylakoidDive, 300);
     return;
   }
 
-  progressStore.setThylakoidFocus(1);
-  scrollToJourneyProgress(JOURNEY_STAGE_SCROLL.stage4);
+  scrollToJourneyProgress(JOURNEY_STAGE_SCROLL.stage4Full);
 }
 
 /** Pull back from thylakoid (stage 4), pan to stroma marker in chloroplast, then into stroma (stage 5). */

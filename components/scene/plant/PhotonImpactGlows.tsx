@@ -14,9 +14,13 @@ const _leafTint = new THREE.Color();
 
 interface PhotonImpactGlowsProps {
   active?: number;
+  getActive?: () => number;
 }
 
-export default function PhotonImpactGlows({ active = 1 }: PhotonImpactGlowsProps) {
+export default function PhotonImpactGlows({
+  active = 1,
+  getActive,
+}: PhotonImpactGlowsProps) {
   const refs = useRef<Record<PhotonLeafTargetKey, THREE.Mesh | null>>({
     upperLeftLeaf: null,
     midLeftLeaf: null,
@@ -26,6 +30,7 @@ export default function PhotonImpactGlows({ active = 1 }: PhotonImpactGlowsProps
   });
 
   useFrame((state) => {
+    const strength = getActive?.() ?? active;
     const t = state.clock.elapsedTime;
     const pulse = 0.65 + Math.sin(t * 3.5) * 0.25;
 
@@ -35,14 +40,14 @@ export default function PhotonImpactGlows({ active = 1 }: PhotonImpactGlowsProps
       const mat = mesh.material as THREE.MeshBasicMaterial;
       _leafTint.copy(leafColor(0.36));
       mat.color.copy(_leafTint);
-      const scale = 0.06 * active * pulse;
+      const scale = 0.06 * strength * pulse;
       mesh.scale.setScalar(scale);
-      mat.opacity = 0.08 * active * pulse;
-      mesh.visible = active > 0.05;
+      mat.opacity = 0.08 * strength * pulse;
+      mesh.visible = strength > 0.05;
     });
   });
 
-  if (active < 0.05) return null;
+  if ((getActive?.() ?? active) < 0.05) return null;
 
   return (
     <group>

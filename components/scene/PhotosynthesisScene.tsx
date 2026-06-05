@@ -2,6 +2,7 @@
 
 import { memo, Suspense, useMemo } from "react";
 import { Canvas } from "@react-three/fiber";
+import * as THREE from "three";
 import { Stars } from "@react-three/drei";
 import { progressStore } from "@/lib/progressStore";
 import { ScrollProvider } from "@/lib/scrollContext";
@@ -10,13 +11,20 @@ import ScenePerformance from "./ScenePerformance";
 import SceneLighting from "./SceneLighting";
 import Sun from "./Sun";
 import Plant from "./Plant";
-import LightParticles from "./LightParticles";
+import PlantCellModel from "./PlantCellModel";
+import PlantCellLighting from "./PlantCellLighting";
+import PlantCellOrbitControls from "./PlantCellOrbitControls";
+import ChloroplastOrbitControls from "./ChloroplastOrbitControls";
+import ChloroplastModel from "./ChloroplastModel";
+import ChloroplastLighting from "./ChloroplastLighting";
+import CanvasScrollPassthrough from "./CanvasScrollPassthrough";
 
 interface SceneContentProps {
   photonInteractive?: boolean;
   onPhotonClick?: () => void;
   onLeafClick?: () => void;
   leafClickable?: boolean;
+  onChloroplastClick?: () => void;
 }
 
 function SceneContent({
@@ -24,12 +32,14 @@ function SceneContent({
   onPhotonClick,
   onLeafClick,
   leafClickable = false,
+  onChloroplastClick,
 }: SceneContentProps) {
   const showExtras = progressStore.zoom < 0.38;
 
   return (
     <>
       <ScenePerformance />
+      <CanvasScrollPassthrough />
       <SceneLighting />
       <ScrollCameraController />
       {showExtras && (
@@ -48,15 +58,17 @@ function SceneContent({
         photonInteractive={photonInteractive}
         onPhotonClick={onPhotonClick}
       />
-      <LightParticles
-        interactive={photonInteractive}
-        onPhotonClick={onPhotonClick}
-      />
-
       <Plant
         onLeafClick={onLeafClick}
         leafClickable={leafClickable}
       />
+
+      <PlantCellLighting />
+      <PlantCellModel onChloroplastClick={onChloroplastClick} />
+      <PlantCellOrbitControls />
+      <ChloroplastOrbitControls />
+      <ChloroplastLighting />
+      <ChloroplastModel />
     </>
   );
 }
@@ -67,6 +79,7 @@ interface PhotosynthesisSceneProps {
   onPhotonClick?: () => void;
   onLeafClick?: () => void;
   leafClickable?: boolean;
+  onChloroplastClick?: () => void;
 }
 
 function PhotosynthesisScene({
@@ -75,6 +88,7 @@ function PhotosynthesisScene({
   onPhotonClick,
   onLeafClick,
   leafClickable = false,
+  onChloroplastClick,
 }: PhotosynthesisSceneProps) {
   const scrollState = useMemo(
     () => ({
@@ -90,14 +104,19 @@ function PhotosynthesisScene({
       <Canvas
         camera={{ position: [0, 2.2, 18], fov: 48, near: 0.1, far: 100 }}
         gl={{
-          antialias: false,
+          antialias: true,
           alpha: false,
           powerPreference: "high-performance",
           stencil: false,
         }}
+        onCreated={({ gl }) => {
+          gl.setClearColor("#050d18", 1);
+          gl.toneMapping = THREE.ACESFilmicToneMapping;
+          gl.toneMappingExposure = 1;
+        }}
         dpr={1}
         frameloop="always"
-        style={{ width: "100%", height: "100%", touchAction: "pan-y" }}
+        style={{ width: "100%", height: "100%", touchAction: "pan-y", pointerEvents: "auto" }}
         onPointerMissed={() => {
           if (typeof document !== "undefined") {
             document.body.style.cursor = "";
@@ -110,6 +129,7 @@ function PhotosynthesisScene({
             onPhotonClick={onPhotonClick}
             onLeafClick={onLeafClick}
             leafClickable={leafClickable}
+            onChloroplastClick={onChloroplastClick}
           />
         </Suspense>
       </Canvas>
