@@ -10,8 +10,7 @@ export interface PhotosynthesisSection {
   scenePhase: ScenePhase;
 }
 
-export const SITE_TITLE =
-  "Inside Photosynthesis: A 3D Journey from Sunlight to Sugar";
+export const SITE_TITLE = "PhotoKnights";
 
 export const OVERALL_EQUATION =
   "6CO₂ + 6H₂O + light energy → C₆H₁₂O₆ + 6O₂";

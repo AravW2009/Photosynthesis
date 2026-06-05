@@ -409,12 +409,8 @@ export default function PhotosynthesisExperience() {
               <h2 className="mb-4 text-xl font-bold text-white sm:text-2xl">
                 {SITE_TITLE}
               </h2>
-              <p className="mb-6 font-mono text-sm leading-relaxed text-amber-100/90">
+              <p className="mb-8 font-mono text-sm leading-relaxed text-amber-100/90">
                 {OVERALL_EQUATION}
-              </p>
-              <p className="mb-8 text-sm leading-relaxed text-emerald-100/75">
-                Stage 1: sunlight reaches the leaf. Scroll smoothly to zoom
-                into leaf cells — like a cinematic scroll journey.
               </p>
               <button
                 type="button"
